@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Hero: Equation Battle</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Roboto+Mono:wght@500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background-color: #1a202c;
+            background-image: 
+                linear-gradient(to bottom, rgba(26, 32, 44, 0.9), rgba(26, 32, 44, 0.9)),
+                url('https://www.transparenttextures.com/patterns/cubes.png');
+            overflow: hidden;
+        }
+        .math-font { font-family: 'Roboto Mono', monospace; }
+        
+        /* --- ANIMATIONS --- */
+        @keyframes popIn {
+            0% { transform: scale(0.95); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pop-in { animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+        @keyframes cardFloat {
+            0%, 100% { transform: translateY(0); box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.3); }
+            50% { transform: translateY(-3px); box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.2); }
+        }
+        .active-card { animation: cardFloat 4s ease-in-out infinite; }
+
+        @keyframes hoverThreat {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            50% { transform: translate(0, -10px) rotate(2deg); }
+        }
+        .monster-idle { animation: hoverThreat 3s ease-in-out infinite; }
+
+        @keyframes heroBob {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-6px); }
+        }
+        .hero-idle { animation: heroBob 2s ease-in-out infinite; }
+
+        @keyframes heroAttackDiag {
+            0% { transform: translate(0, 0) scaleX(-1); }
+            20% { transform: translate(-10px, 10px) scaleX(-1); } 
+            50% { transform: translate(150px, -120px) scale(1.5) scaleX(-1); } 
+            100% { transform: translate(0, 0) scaleX(-1); }
+        }
+        .hero-attack { animation: heroAttackDiag 0.4s cubic-bezier(0.18, 0.89, 0.32, 1.28); }
+
+        @keyframes monsterAttackDiag {
+            0% { transform: translate(0, 0); }
+            20% { transform: translate(10px, -10px); } 
+            50% { transform: translate(-150px, 120px) scale(1.3) rotate(-10deg); } 
+            100% { transform: translate(0, 0); }
+        }
+        .monster-attack { animation: monsterAttackDiag 0.4s cubic-bezier(0.18, 0.89, 0.32, 1.28); }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+        .shake-effect { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+        
+        @keyframes damageFlash {
+            0% { filter: brightness(1); }
+            50% { filter: brightness(3) sepia(1) hue-rotate(-50deg) saturate(5); }
+            100% { filter: brightness(1); }
+        }
+        .damage-taken { animation: damageFlash 0.3s linear; }
+        
+        /* Floating Combat Text - POSITIONED LEFT OF MONSTER */
+        .combat-text {
+            position: absolute;
+            right: 120%; 
+            top: 10%; 
+            font-weight: 900;
+            font-size: 1.5rem; /* Slightly smaller to fit longer "Ans: ..." text */
+            text-shadow: 3px 3px 0px rgba(0,0,0,0.5);
+            animation: floatUp 1.5s ease-out forwards; /* Slower fade for reading */
+            z-index: 100;
+            pointer-events: none;
+            white-space: nowrap;
+            text-align: right;
+        }
+        
+        @keyframes floatUp {
+            0% { opacity: 0; transform: translateY(20px) scale(0.5); }
+            10% { opacity: 1; transform: translateY(0) scale(1.1); }
+            20% { opacity: 1; transform: translateY(-5px) scale(1); }
+            80% { opacity: 1; transform: translateY(-5px) scale(1); }
+            100% { opacity: 0; transform: translateY(-40px) scale(1); }
+        }
+
+        /* Impact Burst */
+        @keyframes impactBurst {
+            0% { transform: scale(0.5); opacity: 1; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+        .impact-effect {
+            position: absolute;
+            width: 50px;
+            height: 50px;
+            background: radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(255,255,255,0) 70%);
+            border-radius: 50%;
+            pointer-events: none;
+            animation: impactBurst 0.3s ease-out forwards;
+            z-index: 60;
+        }
+
+        @keyframes healFloat {
+            0% { opacity: 0; transform: translateY(0) scale(0.5); }
+            50% { opacity: 1; transform: translateY(-20px) scale(1.2); }
+            100% { opacity: 0; transform: translateY(-40px) scale(1); }
+        }
+        .heal-anim { animation: healFloat 1s ease-out forwards; position: absolute; color: #22c55e; font-weight: bold; font-size: 24px; pointer-events: none; }
+
+        /* UI Elements */
+        .fraction { display: inline-block; vertical-align: middle; margin: 0 0.2rem; text-align: center; font-size: 0.9em; }
+        .fraction-top { border-bottom: 2px solid currentColor; padding-bottom: 2px; display: block; }
+        .fraction-bottom { padding-top: 2px; display: block; }
+
+        .heart-icon { transition: transform 0.2s; }
+        .heart-lost { filter: grayscale(100%) opacity(0.3); transform: scale(0.8); }
+
+        .timer-container { width: 100%; height: 8px; background: #374151; position: absolute; top: 0; left: 0; z-index: 50; }
+        .timer-bar { height: 100%; background: #fbbf24; width: 100%; transition: width 1s linear; }
+        
+        .avatar-option:hover { transform: scale(1.1); background-color: #f3f4f6; border-color: #8b5cf6; }
+        .avatar-selected { background-color: #e9d5ff; border-color: #7c3aed; transform: scale(1.1); box-shadow: 0 4px 6px -1px rgba(124, 58, 237, 0.3); }
+
+        /* Battle Backgrounds */
+        #battle-scene {
+            background-size: cover;
+            background-position: center bottom;
+            background-repeat: no-repeat;
+            box-shadow: inset 0 0 100px rgba(0,0,0,0.5);
+        }
+        .bg-level-1 { background-image: linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.2)), url('https://images.unsplash.com/photo-1542273917363-3b1817f69a2d?auto=format&fit=crop&w=1000&q=80'); }
+        .bg-level-2 { background-image: linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.2)), url('https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1000&q=80'); } 
+        .bg-level-3 { background-image: linear-gradient(rgba(0,0,0,0.1), rgba(0,0,0,0.1)), url('https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1000&q=80'); } 
+        .bg-level-4 { background-image: linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)), url('https://images.unsplash.com/photo-1465156799763-ec72bb285353?auto=format&fit=crop&w=1000&q=80'); }
+        .bg-level-5 { background-image: linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.2)), url('https://images.unsplash.com/photo-1534796636912-3b95b3ab5980?auto=format&fit=crop&w=1000&q=80'); } 
+
+        .perspective-floor {
+            background-image: 
+                linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px),
+                linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px);
+            background-size: 40px 40px;
+            transform: perspective(500px) rotateX(60deg) scale(2);
+            transform-origin: top;
+            opacity: 0.2; 
+        }
+
+        /* Keypad Styles */
+        .keypad-btn {
+            background-color: rgba(255, 255, 255, 0.95);
+            border: 1px solid #cbd5e1;
+            border-radius: 0.5rem;
+            padding-top: 0.5rem;
+            padding-bottom: 0.5rem;
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: #334155;
+            box-shadow: 0 2px 0 rgba(0,0,0,0.1);
+            transition: all 0.1s;
+        }
+        .keypad-btn:active { transform: translateY(2px); box-shadow: none; background-color: #f1f5f9; }
+        .pulse-btn { animation: pulse-soft 2s infinite; }
+        @keyframes pulse-soft { 0%, 100% { box-shadow: 0 0 0 0 rgba(147, 51, 234, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(147, 51, 234, 0); } }
+
+        /* --- CENTRAL LAYOUT --- */
+        #battle-scene {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+        }
+        
+        /* Controls Panel: Perfectly centered */
+        #controls-panel {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 20;
+            background: transparent; 
+            pointer-events: none; 
+            display: flex;
+            flex-direction: column;
+            justify-content: center; 
+            align-items: center; 
+        }
+
+        .interactive-ui { pointer-events: auto; }
+
+        /* Floating Equation Card */
+        .floating-equation {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+            border-radius: 1.5rem;
+            margin-bottom: 0.5rem; 
+            width: 280px;
+        }
+
+        /* Keypad Container */
+        .keypad-container {
+            background: rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border-top: 1px solid rgba(255,255,255,0.4);
+            padding: 8px;
+            border-radius: 1.5rem;
+            width: 280px; 
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+        }
+
+        /* Sprites - Pushed to Corners */
+        #monster-container { top: 12%; right: 5%; }
+        #hero-container { bottom: 10%; left: 5%; }
+
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 text-slate-800">
+
+    <!-- Game Container -->
+    <div id="app-container" class="bg-white w-full rounded-2xl shadow-2xl overflow-hidden border-4 border-slate-700 relative transition-all duration-500 ease-in-out max-w-xl h-[850px]">
+        
+        <!-- Timer Bar -->
+        <div class="timer-container">
+            <div id="timer-bar" class="timer-bar"></div>
+        </div>
+
+        <!-- HEADER -->
+        <div class="bg-slate-900/80 backdrop-blur-md p-3 text-white flex justify-between items-center z-30 absolute top-0 w-full mt-2 shadow-md border-b border-white/10">
+            <div class="flex items-center gap-3">
+                <div class="flex flex-col">
+                    <div class="text-[10px] text-slate-400 font-bold uppercase tracking-wider leading-none mb-1">Player</div>
+                    <div class="bg-slate-700 px-2 py-0.5 rounded text-sm font-bold text-yellow-400 border border-slate-600" id="player-name-display">Hero</div>
+                </div>
+                <div id="hearts-container" class="flex gap-1 text-red-500 text-xl items-center bg-black/30 px-2 py-1 rounded-full relative border border-white/5">
+                    <span class="heart-icon">❤️</span><span class="heart-icon">❤️</span><span class="heart-icon">❤️</span>
+                </div>
+            </div>
+            <div class="text-right flex flex-col items-end">
+                <div class="text-[10px] text-slate-400 font-bold uppercase tracking-wider leading-none mb-1">Target</div>
+                <div class="flex items-center gap-2">
+                    <span class="text-[10px] text-slate-300 uppercase tracking-widest" id="monster-name-display">Slime</span>
+                    <div class="font-bold text-yellow-400 text-lg bg-black/30 px-2 rounded border border-yellow-500/30">LVL <span id="level-display">1</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 1: INTRO SCREEN -->
+        <div id="intro-screen" class="p-6 text-center pop-in bg-slate-50 h-full flex flex-col justify-center items-center relative overflow-hidden z-40">
+            <div class="absolute inset-0 opacity-10" style="background-image: url('https://www.transparenttextures.com/patterns/math.png');"></div>
+            <h1 class="text-5xl font-bold text-slate-800 mb-1 relative z-10">Math Hero</h1>
+            <h2 class="text-xs font-bold text-purple-600 mb-6 uppercase tracking-[0.3em] relative z-10">Equation Battle Arena</h2>
+            <div class="bg-white p-6 rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm relative z-10 overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-purple-500 to-pink-500"></div>
+                
+                <!-- Continue Game Section -->
+                <div id="continue-section" class="hidden mb-6 border-b border-slate-100 pb-6">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase mb-2 tracking-wider">Previous Save Found</h3>
+                    <div class="flex items-center justify-between bg-purple-50 p-3 rounded-xl border border-purple-100 mb-3">
+                        <div class="text-left">
+                            <div class="font-bold text-purple-700" id="saved-name">Hero</div>
+                            <div class="text-xs text-slate-500">Last stopped: <span class="font-bold text-purple-600" id="saved-level-name">Level 1</span></div>
+                        </div>
+                        <div class="text-2xl" id="saved-avatar">🧙‍♂️</div>
+                    </div>
+                    <button onclick="continueGame()" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg pulse-btn transition transform active:scale-95 flex items-center justify-center gap-2">
+                        <span>▶ Continue Battle</span>
+                    </button>
+                    <button onclick="clearSave()" class="text-xs text-slate-400 hover:text-red-500 mt-2 underline">Clear Save Data</button>
+                </div>
+
+                <!-- New Game Setup -->
+                <div id="new-game-section">
+                    <div class="mb-4 text-left">
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1 ml-1">Hero Name</label>
+                        <input type="text" id="player-name-input" maxlength="10" class="w-full p-3 bg-slate-50 border-2 border-slate-200 rounded-xl font-bold text-slate-700 focus:border-purple-500 focus:outline-none transition-colors" placeholder="Enter Name...">
+                    </div>
+                    <div class="mb-6">
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-2 text-left ml-1">Select Avatar</label>
+                        <div class="flex justify-between gap-2">
+                            <button onclick="selectAvatar('🧙‍♂️')" class="avatar-option avatar-selected w-10 h-10 text-xl border-2 border-slate-200 rounded-xl flex items-center justify-center transition-all bg-white">🧙‍♂️</button>
+                            <button onclick="selectAvatar('🥷')" class="avatar-option w-10 h-10 text-xl border-2 border-slate-200 rounded-xl flex items-center justify-center transition-all bg-white">🥷</button>
+                            <button onclick="selectAvatar('🤖')" class="avatar-option w-10 h-10 text-xl border-2 border-slate-200 rounded-xl flex items-center justify-center transition-all bg-white">🤖</button>
+                            <button onclick="selectAvatar('🐱')" class="avatar-option w-10 h-10 text-xl border-2 border-slate-200 rounded-xl flex items-center justify-center transition-all bg-white">🐱</button>
+                            <button onclick="selectAvatar('🐶')" class="avatar-option w-10 h-10 text-xl border-2 border-slate-200 rounded-xl flex items-center justify-center transition-all bg-white">🐶</button>
+                        </div>
+                    </div>
+                    <button onclick="startGame(0)" class="w-full bg-gradient-to-r from-slate-700 to-slate-800 hover:from-slate-800 hover:to-slate-900 text-white font-bold py-3 px-6 rounded-xl shadow-md transform transition hover:scale-[1.02] active:scale-[0.98]">
+                        NEW GAME
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 2: BATTLE SCREEN -->
+        <div id="game-screen" class="hidden h-full w-full relative">
+            
+            <!-- Battle Scene -->
+            <div id="battle-scene" class="bg-level-1 transition-colors duration-500">
+                <div id="level-up-msg" class="absolute inset-0 flex items-center justify-center bg-black/80 z-40 hidden flex-col backdrop-blur-sm">
+                    <div class="text-7xl mb-4 animate-bounce">⚔️</div>
+                    <div class="text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-500 font-black text-5xl drop-shadow-lg">STAGE CLEAR</div>
+                    <div class="text-green-400 font-bold mt-2 text-xl flex items-center gap-2"><span>+1 ❤️ HP Recovered!</span></div>
+                </div>
+                <div class="absolute bottom-0 w-full h-[55%] perspective-floor pointer-events-none"></div>
+                
+                <!-- Monster -->
+                <div id="monster-container" class="absolute right-8 flex flex-col items-center z-10 transition-all">
+                    <div class="flex gap-1 mb-2 bg-black/40 p-1.5 rounded-full backdrop-blur-md border border-white/10 shadow-lg" id="monster-progress-dots"></div>
+                    <div class="relative group">
+                        <div class="absolute -bottom-2 left-1/2 -translate-x-1/2 w-32 h-8 bg-black/40 rounded-[100%] blur-sm group-hover:bg-black/50 transition-colors"></div>
+                        <div id="monster-sprite" class="monster-idle relative z-10 transition-transform duration-300">
+                            <div id="monster-emoji" class="text-9xl filter drop-shadow-2xl">🦠</div>
+                        </div>
+                    </div>
+                    <div class="mt-3 bg-slate-900/90 text-white text-[10px] font-bold px-3 py-1 rounded-full border border-red-500/50 shadow-lg backdrop-blur-sm uppercase tracking-wider" id="monster-label">Slime</div>
+                </div>
+
+                <!-- Hero -->
+                <div id="hero-container" class="absolute left-8 flex flex-col items-center z-10 transition-all">
+                    <div class="relative group">
+                        <div class="absolute -bottom-2 left-1/2 -translate-x-1/2 w-32 h-8 bg-black/40 rounded-[100%] blur-sm group-hover:bg-black/50 transition-colors"></div>
+                        <div id="hero-sprite" class="hero-idle relative z-10 transition-transform duration-300">
+                            <div id="hero-emoji" class="text-8xl filter drop-shadow-2xl transform scale-x-[-1]">🧙‍♂️</div>
+                        </div>
+                        <div id="heal-target" class="absolute top-0 left-1/2 transform -translate-x-1/2 w-full h-full"></div>
+                    </div>
+                    <div class="mt-3 bg-indigo-900/90 text-white text-[10px] font-bold px-3 py-1 rounded-full border border-indigo-500/50 shadow-lg backdrop-blur-sm uppercase tracking-wider">You</div>
+                </div>
+                
+                <!-- Effects Layer -->
+                <div id="effects-layer" class="absolute inset-0 pointer-events-none z-30"></div>
+            </div>
+
+            <!-- CONTROL PANEL (Central Overlay) -->
+            <div id="controls-panel">
+                
+                <!-- 1. Floating Equation Card -->
+                <div class="floating-equation interactive-ui active-card p-3 flex flex-col gap-2 items-center">
+                    <div class="w-full text-center">
+                        <div id="equation-display" class="math-font text-lg sm:text-xl font-bold text-slate-800 break-words"></div>
+                    </div>
+                    <div class="w-full flex gap-2 items-center bg-slate-100/50 rounded-lg p-1 border border-slate-200/50">
+                        <div class="bg-white rounded px-2 py-1 text-slate-500 font-bold border border-slate-200 text-sm">x=</div>
+                        <input type="text" id="answer-input" readonly class="flex-1 bg-transparent text-lg font-bold text-center focus:outline-none text-purple-700" placeholder="?">
+                        <div id="feedback-msg" class="text-xs font-bold text-right min-w-[50px]"></div>
+                    </div>
+                </div>
+
+                <!-- 2. Keypad -->
+                <div class="keypad-container interactive-ui">
+                    <div class="grid grid-cols-4 gap-1.5">
+                        <button onclick="pressKey('1')" class="keypad-btn">1</button>
+                        <button onclick="pressKey('2')" class="keypad-btn">2</button>
+                        <button onclick="pressKey('3')" class="keypad-btn">3</button>
+                        <button onclick="pressKey('DEL')" class="keypad-btn bg-red-50/80 text-red-600 border-red-200 text-sm">⌫</button>
+                        
+                        <button onclick="pressKey('4')" class="keypad-btn">4</button>
+                        <button onclick="pressKey('5')" class="keypad-btn">5</button>
+                        <button onclick="pressKey('6')" class="keypad-btn">6</button>
+                        <button onclick="pressKey('-')" class="keypad-btn bg-orange-50/80 text-orange-600 border-orange-200 font-bold">-</button>
+                        
+                        <button onclick="pressKey('7')" class="keypad-btn">7</button>
+                        <button onclick="pressKey('8')" class="keypad-btn">8</button>
+                        <button onclick="pressKey('9')" class="keypad-btn">9</button>
+                        <button onclick="pressKey('.')" class="keypad-btn font-bold">.</button>
+                        
+                        <button onclick="pressKey('0')" class="keypad-btn col-span-2">0</button>
+                        <button onclick="checkAnswer()" class="col-span-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-bold rounded-lg shadow-md active:scale-95 transition-all text-lg border-b-4 border-purple-800 active:border-b-0 active:translate-y-1">⚔️</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 3: RESULTS SCREEN -->
+        <div id="results-screen" class="hidden p-6 text-center h-full flex flex-col justify-center items-center bg-slate-50 z-50 relative">
+            <div class="text-8xl mb-4 animate-bounce filter drop-shadow-md" id="final-emoji">🏆</div>
+            <h2 class="text-4xl font-black text-slate-800 mb-1 tracking-tight" id="result-title">Victory!</h2>
+            <p class="text-slate-500 mb-6 text-sm font-medium" id="result-subtitle">The Algebra Monster is defeated!</p>
+            
+            <div class="flex justify-center gap-4 mb-6 w-full max-w-xs">
+                <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex-1">
+                    <div class="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1">Max Level</div>
+                    <div class="text-2xl font-black text-purple-600 leading-none" id="final-level">1</div>
+                </div>
+                <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex-1">
+                    <div class="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1">Score</div>
+                    <div class="text-2xl font-black text-green-600 leading-none" id="final-score">0</div>
+                </div>
+            </div>
+
+            <div id="review-card-container" class="w-full bg-white border-2 border-dashed border-slate-300 rounded-2xl p-5 mb-5 text-left relative shadow-sm">
+                <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-3">
+                    <div>
+                        <span class="text-xl font-bold text-slate-800" id="card-player-name">Hero</span>
+                        <span class="text-xs text-slate-400 block font-medium">Battle Log Report</span>
+                    </div>
+                    <div class="text-3xl bg-slate-50 p-2 rounded-lg border border-slate-100" id="card-player-avatar">🧙‍♂️</div>
+                </div>
+                <div id="no-mistakes-msg" class="hidden text-center text-green-600 py-8 font-bold text-sm bg-green-50 rounded-xl border border-green-100 dashed">
+                    ✨ Flawless Victory! <br> <span class="text-xs font-normal opacity-75">No calculation errors detected.</span>
+                </div>
+                <div id="mistakes-list" class="space-y-2 review-scroll max-h-[160px] overflow-y-auto mt-1 pr-1"></div>
+                <div class="mt-4 pt-2 text-center text-[10px] text-slate-300 uppercase tracking-widest font-mono">Generated by Math Hero</div>
+            </div>
+
+            <div class="flex gap-3 w-full max-w-sm">
+                <button id="download-btn" onclick="downloadMistakes()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-bold py-3.5 rounded-xl shadow-lg transition transform hover:-translate-y-0.5 flex items-center justify-center gap-2 text-sm">
+                    📥 Download
+                </button>
+                <button onclick="goToMainMenu()" class="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-purple-200 transition transform hover:-translate-y-0.5 text-sm">
+                    🔄 Main Menu
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const LEVELS = [
+            { id: 1, name: "Slime", emoji: "🦠", time: 30, req: 5 },
+            { id: 2, name: "Goblin", emoji: "👹", time: 50, req: 5 },
+            { id: 3, name: "Ghost", emoji: "👻", time: 70, req: 5 },
+            { id: 4, name: "Demon", emoji: "👿", time: 90, req: 5 },
+            { id: 5, name: "Hydra", emoji: "🐍", time: 120, req: 5 }
+        ];
+
+        const HERO_ATTACKS = ["🔥", "❄️", "✨"];
+        const MONSTER_ATTACKS = ["⚡", "💣", "🟢"];
+
+        const state = {
+            playerName: "Hero",
+            playerAvatar: "🧙‍♂️",
+            levelIdx: 0,
+            levelKills: 0,
+            lives: 3,
+            totalScore: 0,
+            mistakes: [],
+            currentEquation: null,
+            isProcessing: false,
+            timer: null,
+            timeLeft: 0
+        };
+
+        const ui = {
+            intro: document.getElementById('intro-screen'),
+            continueSection: document.getElementById('continue-section'),
+            newGameSection: document.getElementById('new-game-section'),
+            savedName: document.getElementById('saved-name'),
+            savedLevel: document.getElementById('saved-level-name'),
+            savedAvatar: document.getElementById('saved-avatar'),
+            game: document.getElementById('game-screen'),
+            results: document.getElementById('results-screen'),
+            battleScene: document.getElementById('battle-scene'),
+            playerNameInput: document.getElementById('player-name-input'),
+            playerNameDisplay: document.getElementById('player-name-display'),
+            hearts: document.getElementById('hearts-container').children,
+            level: document.getElementById('level-display'),
+            monsterName: document.getElementById('monster-name-display'),
+            monsterEmoji: document.getElementById('monster-emoji'),
+            monsterLabel: document.getElementById('monster-label'),
+            progressDots: document.getElementById('monster-progress-dots'),
+            equation: document.getElementById('equation-display'),
+            input: document.getElementById('answer-input'),
+            feedback: document.getElementById('feedback-msg'),
+            submitBtn: document.getElementById('submit-btn'),
+            timerBar: document.getElementById('timer-bar'),
+            levelUpMsg: document.getElementById('level-up-msg'),
+            hero: document.getElementById('hero-sprite'),
+            heroEmoji: document.getElementById('hero-emoji'),
+            healTarget: document.getElementById('heal-target'),
+            monster: document.getElementById('monster-sprite'),
+            monsterContainer: document.getElementById('monster-container'),
+            heroContainer: document.getElementById('hero-container'),
+            effectsLayer: document.getElementById('effects-layer'),
+            finalEmoji: document.getElementById('final-emoji'),
+            resultTitle: document.getElementById('result-title'),
+            resultSub: document.getElementById('result-subtitle'),
+            finalLevel: document.getElementById('final-level'),
+            finalScore: document.getElementById('final-score'),
+            cardName: document.getElementById('card-player-name'),
+            cardAvatar: document.getElementById('card-player-avatar'),
+            mistakesList: document.getElementById('mistakes-list'),
+            noMistakesMsg: document.getElementById('no-mistakes-msg'),
+            downloadBtn: document.getElementById('download-btn'),
+            container: document.getElementById('app-container')
+        };
+
+        // --- KEYPAD FUNCTIONALITY ---
+        function pressKey(key) {
+            if (state.isProcessing && ui.feedback.textContent.indexOf("Saved") === -1) return;
+            let currentVal = ui.input.value;
+            if (key === 'DEL') {
+                ui.input.value = currentVal.slice(0, -1);
+            } else {
+                if (key === '.' && currentVal.includes('.')) return;
+                if (key === '-' && currentVal.length > 0) return; 
+                if (currentVal.length > 8) return; 
+                ui.input.value = currentVal + key;
+            }
+        }
+
+        // --- SAVE / LOAD SYSTEM ---
+        window.onload = function() {
+            checkSave();
+        }
+
+        function checkSave() {
+            const saveData = JSON.parse(localStorage.getItem('mathHero_save'));
+            if (saveData && saveData.level > 0) {
+                ui.continueSection.classList.remove('hidden');
+                ui.savedName.textContent = saveData.name || "Hero";
+                ui.savedLevel.textContent = "Level " + (saveData.level + 1);
+                ui.savedAvatar.textContent = saveData.avatar || "🧙‍♂️";
+            } else {
+                ui.continueSection.classList.add('hidden');
+            }
+        }
+
+        function saveProgress(final) {
+            const data = {
+                name: state.playerName,
+                avatar: state.playerAvatar,
+                level: state.levelIdx
+            };
+            localStorage.setItem('mathHero_save', JSON.stringify(data));
+        }
+
+        function clearSave() {
+            localStorage.removeItem('mathHero_save');
+            ui.continueSection.classList.add('hidden');
+        }
+
+        function continueGame() {
+            const saveData = JSON.parse(localStorage.getItem('mathHero_save'));
+            if (saveData) {
+                state.playerName = saveData.name;
+                state.playerAvatar = saveData.avatar;
+                startGame(saveData.level);
+            } else {
+                startGame(0);
+            }
+        }
+
+        function selectAvatar(emoji) {
+            state.playerAvatar = emoji;
+            document.querySelectorAll('.avatar-option').forEach(btn => {
+                btn.classList.remove('avatar-selected');
+                if (btn.innerText === emoji) btn.classList.add('avatar-selected');
+            });
+        }
+
+        function startGame(startLevelIdx = 0) {
+            const nameInput = ui.playerNameInput.value.trim();
+            if (nameInput && startLevelIdx === 0) state.playerName = nameInput; 
+            
+            ui.playerNameDisplay.textContent = state.playerName;
+            ui.heroEmoji.textContent = state.playerAvatar;
+
+            state.levelIdx = startLevelIdx;
+            state.levelKills = 0;
+            state.lives = 3;
+            state.totalScore = 0;
+            state.mistakes = [];
+            state.isProcessing = false;
+
+            ui.intro.classList.add('hidden');
+            ui.results.classList.add('hidden');
+            ui.game.classList.remove('hidden');
+            ui.game.classList.add('pop-in');
+            
+            updateLevelUI();
+            updateLivesUI();
+            loadNextQuestion();
+        }
+
+        function goToMainMenu() {
+            ui.results.classList.add('hidden');
+            ui.game.classList.add('hidden');
+            ui.intro.classList.remove('hidden');
+            ui.intro.classList.add('pop-in');
+            checkSave();
+        }
+
+        // --- MATH LOGIC ---
+        function getRandomInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+        function formatOp(val) { return val >= 0 ? `+ ${val}` : `- ${Math.abs(val)}`; }
+        function isNice(num) { return Math.abs(num * 10 - Math.round(num * 10)) < 0.001; }
+
+        function generateEquation(levelId) {
+            let text, displayHtml, x;
+            if (levelId === 1) {
+                x = getRandomInt(-10, 10); if(x===0) x=2;
+                let a = getRandomInt(2, 9), b = getRandomInt(1, 20) * (Math.random()>.5?1:-1), c = a*x + b;
+                text = `${a}x ${formatOp(b)} = ${c}`; displayHtml = text;
+            } else if (levelId === 2) {
+                let subtype = Math.random() > 0.5 ? 'brackets' : 'fractions';
+                if (subtype === 'brackets') {
+                    x = getRandomInt(-10, 10); if(x===0) x=2;
+                    let a = getRandomInt(2, 5), b = getRandomInt(1, 9) * (Math.random()>.5?1:-1), c = a * (x + b);
+                    text = `${a}(x ${formatOp(b)}) = ${c}`; displayHtml = text;
+                } else {
+                    x = getRandomInt(-10, 10) + (Math.random()>0.5?.5:0); if(x===0) x=1.5;
+                    let c = getRandomInt(2,4), a = getRandomInt(2,5), d = getRandomInt(2,10), b = (c*d)-(a*x);
+                    if (!Number.isInteger(b)) { x = Math.floor(x); b = (c*d)-(a*x); }
+                    displayHtml = `<div class="flex items-center justify-center gap-2"><div class="fraction"><span class="fraction-top font-bold">${a}x ${formatOp(b)}</span><span class="fraction-bottom font-bold">${c}</span></div><span> = ${d}</span></div>`;
+                    text = `(${a}x ${formatOp(b)})/${c} = ${d}`;
+                }
+            } else if (levelId === 3) {
+                x = getRandomInt(-9, 9); if(x===0) x=3;
+                if (Math.random() > 0.5) {
+                    let A = getRandomInt(3,9), B = getRandomInt(2, A-1); if(Math.random()>.5) [A,B]=[B,A]; if(A===B) A++;
+                    let C = (A-B)*x; text = `${A}x = ${B}x ${formatOp(C)}`; displayHtml = text;
+                } else {
+                    let A = getRandomInt(2,6), B = getRandomInt(1,5)*-1, D = getRandomInt(2,5);
+                    let leftX = A+B, rightX = D; if(leftX===rightX) A++;
+                    let C_const = getRandomInt(1,20)*(Math.random()>.5?1:-1), E_const = (leftX-rightX)*x + C_const;
+                    text = `${A}x ${formatOp(B)}x ${formatOp(C_const)} = ${D}x ${formatOp(E_const)}`; displayHtml = text;
+                }
+            } else if (levelId === 4) {
+                let valid=false, iter=0;
+                while (!valid && iter<50) {
+                    iter++; let A=getRandomInt(2,6), C=getRandomInt(2,8), D=getRandomInt(2,6), B=getRandomInt(1,9)*(Math.random()>.5?1:-1), E=getRandomInt(1,9)*(Math.random()>.5?1:-1);
+                    let denom = A-C+D; if(denom===0) continue;
+                    let num = (-1*D*E)-(A*B), res = num/denom;
+                    if(isNice(res)) { x=res; valid=true; text = `${A}(x ${formatOp(B)}) = ${C}x - ${D}(x ${formatOp(E)})`; displayHtml=text; }
+                }
+                if(!valid) { x=5; text=`2(x+3)=4x-2(x+1)`; displayHtml=text; }
+            } else {
+                x = getRandomInt(-8, 8) + (Math.random()>0.7 ? 0.5 : 0); if (Math.abs(x) < 0.6) x = 2;
+                let C=getRandomInt(2,5), F=getRandomInt(2,5); while(C===F) F=getRandomInt(2,6);
+                let A=getRandomInt(2,5), D=getRandomInt(2,5), B=getRandomInt(-5,5), E=getRandomInt(-5,5), op=Math.random()>.5?1:-1, opChar=op===1?'+':'-';
+                let G = ((A*x+B)/C) + (op*((D*x+E)/F)), attempts=0;
+                while(attempts<20 && !isNice(G)) { x=getRandomInt(-8,8); B=getRandomInt(-10,10); E=getRandomInt(-10,10); G=((A*x+B)/C)+(op*((D*x+E)/F)); attempts++; }
+                G = parseFloat(G.toFixed(1));
+                displayHtml = `<div class="flex items-center justify-center gap-2 text-lg"><div class="fraction"><span class="fraction-top">${A}x ${formatOp(B)}</span><span class="fraction-bottom">${C}</span></div><span class="font-bold mx-1">${opChar}</span><div class="fraction"><span class="fraction-top">${D}x ${formatOp(E)}</span><span class="fraction-bottom">${F}</span></div><span> = ${G}</span></div>`;
+                text = `(${A}x${formatOp(B)})/${C} ${opChar} (${D}x${formatOp(E)})/${F} = ${G}`;
+            }
+            return { text, displayHtml, answer: x };
+        }
+
+        function updateLevelUI() {
+            const lvl = LEVELS[state.levelIdx];
+            ui.level.textContent = lvl.id;
+            ui.monsterName.textContent = lvl.name;
+            ui.monsterLabel.textContent = lvl.name;
+            ui.monsterEmoji.textContent = lvl.emoji;
+            ui.battleScene.classList.remove('bg-level-1', 'bg-level-2', 'bg-level-3', 'bg-level-4', 'bg-level-5');
+            ui.battleScene.classList.add(`bg-level-${lvl.id}`);
+            ui.progressDots.innerHTML = '';
+            for(let i=0; i<lvl.req; i++) {
+                const dot = document.createElement('div');
+                dot.className = `w-1.5 h-1.5 rounded-full ${i < state.levelKills ? 'bg-green-400' : 'bg-white/20'}`;
+                ui.progressDots.appendChild(dot);
+            }
+        }
+
+        function startTimer() {
+            if (state.timer) clearInterval(state.timer);
+            state.timeLeft = LEVELS[state.levelIdx].time;
+            ui.timerBar.style.width = '100%';
+            ui.timerBar.style.transition = 'none'; ui.timerBar.offsetHeight;
+            ui.timerBar.style.transition = `width ${state.timeLeft}s linear`;
+            ui.timerBar.style.width = '0%';
+            state.timer = setInterval(() => { state.timeLeft--; if (state.timeLeft <= 0) { clearInterval(state.timer); timeRunOut(); } }, 1000);
+        }
+
+        function timeRunOut() {
+            if (state.isProcessing) return;
+            const userStr = ui.input.value;
+            if (userStr) {
+                if (Math.abs(parseFloat(userStr) - state.currentEquation.answer) < 0.15) {
+                    ui.feedback.textContent = "Saved by the bell! 🔔"; ui.feedback.className = "text-xs font-bold text-right text-yellow-600";
+                    checkAnswer(); return;
+                }
+            }
+            handleWrongAnswer(null, true);
+        }
+
+        function loadNextQuestion() {
+            const lvlConfig = LEVELS[state.levelIdx];
+            if (state.levelKills >= lvlConfig.req) {
+                if (state.levelIdx < LEVELS.length - 1) doLevelUp();
+                else endGame(true);
+                return;
+            }
+            state.currentEquation = generateEquation(LEVELS[state.levelIdx].id);
+            ui.equation.innerHTML = state.currentEquation.displayHtml;
+            ui.input.value = ''; ui.input.focus(); ui.feedback.textContent = '';
+            state.isProcessing = false;
+            startTimer();
+            updateLevelUI();
+        }
+
+        function doLevelUp() {
+            clearInterval(state.timer);
+            ui.levelUpMsg.classList.remove('hidden');
+            ui.levelUpMsg.classList.add('flex');
+            
+            if (state.lives < 3) {
+                state.lives++;
+                updateLivesUI();
+                const healText = document.createElement('div');
+                healText.textContent = "+1 HP";
+                healText.className = "heal-anim";
+                ui.healTarget.appendChild(healText);
+                setTimeout(() => healText.remove(), 1000);
+            }
+
+            setTimeout(() => {
+                ui.levelUpMsg.classList.add('hidden');
+                ui.levelUpMsg.classList.remove('flex');
+                state.levelIdx++;
+                state.levelKills = 0;
+                saveProgress(false); 
+                const monsterDiv = document.getElementById('monster-sprite');
+                monsterDiv.classList.remove('monster-idle'); void monsterDiv.offsetWidth; monsterDiv.classList.add('monster-idle');
+                loadNextQuestion();
+            }, 2000);
+        }
+
+        function spawnFloatingText(text, targetElement, colorClass) {
+            const el = document.createElement('div');
+            el.className = `combat-text ${colorClass}`;
+            el.textContent = text;
+            targetElement.appendChild(el);
+            setTimeout(() => el.remove(), 1500); // Increased timeout for longer read time
+        }
+
+        // --- PROJECTILE SYSTEM ---
+        function triggerProjectile(emoji, startRect, endRect, onImpact) {
+            const projectile = document.createElement('div');
+            projectile.textContent = emoji;
+            projectile.className = "absolute text-4xl z-50";
+            
+            // Calculate center points
+            const startX = startRect.left + startRect.width / 2;
+            const startY = startRect.top + startRect.height / 2;
+            const endX = endRect.left + endRect.width / 2;
+            const endY = endRect.top + endRect.height / 2;
+
+            // Position relative to game container (which is relative)
+            const containerRect = ui.game.getBoundingClientRect();
+            const relStartX = startX - containerRect.left;
+            const relStartY = startY - containerRect.top;
+            const relEndX = endX - containerRect.left;
+            const relEndY = endY - containerRect.top;
+
+            projectile.style.left = `${relStartX}px`;
+            projectile.style.top = `${relStartY}px`;
+            ui.effectsLayer.appendChild(projectile);
+
+            const animation = projectile.animate([
+                { transform: 'translate(0, 0) rotate(0deg) scale(1)' },
+                { transform: `translate(${relEndX - relStartX}px, ${relEndY - relStartY}px) rotate(360deg) scale(1.5)` }
+            ], {
+                duration: 600,
+                easing: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)'
+            });
+
+            animation.onfinish = () => {
+                projectile.remove();
+                // Spawn Impact Effect
+                const impact = document.createElement('div');
+                impact.className = 'impact-effect';
+                impact.style.left = `${relEndX - 25}px`; // Center the 50px burst
+                impact.style.top = `${relEndY - 25}px`;
+                ui.effectsLayer.appendChild(impact);
+                setTimeout(() => impact.remove(), 300);
+                
+                if (onImpact) onImpact();
+            };
+        }
+
+        function checkAnswer() {
+            if (state.isProcessing && ui.feedback.textContent.indexOf("Saved") === -1) return;
+            const userStr = ui.input.value;
+            if (!userStr) { ui.feedback.textContent = "Enter a number!"; return; }
+            state.isProcessing = true;
+            clearInterval(state.timer);
+            if (Math.abs(parseFloat(userStr) - state.currentEquation.answer) < 0.15) handleCorrectAnswer();
+            else handleWrongAnswer(parseFloat(userStr), false);
+        }
+
+        function handleCorrectAnswer() {
+            state.levelKills++; state.totalScore++;
+            
+            if (ui.feedback.textContent.indexOf("Saved") === -1) {
+                ui.feedback.textContent = "";
+            }
+
+            // 1. Trigger Hero Attack Animation (Lunge)
+            ui.hero.classList.add('hero-lunge');
+            setTimeout(() => ui.hero.classList.remove('hero-lunge'), 300);
+
+            // 2. Launch Random Projectile
+            const attackEmoji = HERO_ATTACKS[Math.floor(Math.random() * HERO_ATTACKS.length)];
+            const heroRect = ui.heroContainer.getBoundingClientRect();
+            const monsterRect = ui.monsterContainer.getBoundingClientRect();
+
+            triggerProjectile(attackEmoji, heroRect, monsterRect, () => {
+                // On Impact
+                spawnFloatingText("CRITICAL HIT!", ui.monsterContainer, "text-yellow-400");
+                ui.monsterContainer.classList.add('damage-taken');
+                setTimeout(() => { 
+                    ui.monsterContainer.classList.remove('damage-taken'); 
+                    loadNextQuestion(); 
+                }, 500);
+            });
+        }
+
+        function handleWrongAnswer(userVal, isTimeout) {
+            state.lives--; updateLivesUI();
+            let mistakeMsg = isTimeout ? "Time's Up!" : `Miss! Ans: ${state.currentEquation.answer}`;
+            state.mistakes.push({ q: state.currentEquation.text, user: isTimeout ? "Time Out" : userVal, ans: state.currentEquation.answer });
+            
+            // Clear feedback text area to not duplicate
+            ui.feedback.textContent = ""; 
+            
+            // 1. Trigger Monster Attack Animation
+            const monsterDiv = document.getElementById('monster-sprite');
+            monsterDiv.classList.remove('monster-idle'); 
+            monsterDiv.classList.add('monster-lunge');
+            
+            // 2. Launch Random Projectile
+            const attackEmoji = MONSTER_ATTACKS[Math.floor(Math.random() * MONSTER_ATTACKS.length)];
+            const heroRect = ui.heroContainer.getBoundingClientRect();
+            const monsterRect = ui.monsterContainer.getBoundingClientRect();
+
+            triggerProjectile(attackEmoji, monsterRect, heroRect, () => {
+                // On Impact - Show miss message over monster as requested
+                spawnFloatingText(mistakeMsg, ui.monsterContainer, "text-red-500");
+                
+                ui.container.classList.add('shake-effect');
+                ui.hero.parentElement.classList.add('damage-taken');
+                setTimeout(() => {
+                    monsterDiv.classList.remove('monster-lunge'); 
+                    monsterDiv.classList.add('monster-idle');
+                    ui.container.classList.remove('shake-effect'); 
+                    ui.hero.parentElement.classList.remove('damage-taken');
+                    
+                    if (state.lives <= 0) endGame(false);
+                    else loadNextQuestion();
+                }, 500);
+            });
+        }
+
+        function updateLivesUI() {
+            for (let i = 0; i < 3; i++) {
+                if (i < state.lives) ui.hearts[i].classList.remove('heart-lost');
+                else ui.hearts[i].classList.add('heart-lost');
+            }
+        }
+
+        function endGame(isWin) {
+            saveProgress(true);
+            ui.game.classList.add('hidden'); ui.results.classList.remove('hidden'); ui.results.classList.add('pop-in');
+            ui.finalLevel.textContent = LEVELS[state.levelIdx].id; ui.finalScore.textContent = state.totalScore;
+            ui.cardName.textContent = state.playerName; ui.cardAvatar.textContent = state.playerAvatar;
+            if (isWin) { ui.finalEmoji.textContent = "🏆"; ui.resultTitle.textContent = "LEGENDARY!"; ui.resultTitle.className = "text-4xl font-black text-green-600 mb-1 drop-shadow-sm"; ui.resultSub.textContent = "You conquered all equations!"; }
+            else { ui.finalEmoji.textContent = "💀"; ui.resultTitle.textContent = "DEFEAT..."; ui.resultTitle.className = "text-4xl font-black text-red-600 mb-1 drop-shadow-sm"; ui.resultSub.textContent = `Fallen at Level ${LEVELS[state.levelIdx].id}`; }
+            ui.mistakesList.innerHTML = '';
+            if (state.mistakes.length === 0) { ui.noMistakesMsg.classList.remove('hidden'); ui.downloadBtn.classList.add('hidden'); }
+            else {
+                ui.noMistakesMsg.classList.add('hidden'); ui.downloadBtn.classList.remove('hidden');
+                state.mistakes.forEach(m => {
+                    const row = document.createElement('div');
+                    row.className = "bg-red-50 p-3 rounded-lg border border-red-100 text-xs flex flex-col gap-1";
+                    row.innerHTML = `<div class="font-bold text-slate-700 math-font text-sm border-b border-red-100 pb-1 mb-1">${m.q}</div><div class="flex justify-between items-center"><span class="text-red-500 line-through bg-red-100 px-1.5 py-0.5 rounded">You: ${m.user}</span><span class="text-green-700 font-bold bg-green-100 px-1.5 py-0.5 rounded">Ans: ${m.ans}</span></div>`;
+                    ui.mistakesList.appendChild(row);
+                });
+            }
+        }
+
+        function downloadMistakes() {
+            const card = document.getElementById('review-card-container'), list = document.getElementById('mistakes-list'), originalMaxHeight = list.style.maxHeight;
+            list.style.maxHeight = 'none'; list.classList.remove('overflow-y-auto');
+            html2canvas(card, { scale: 2, backgroundColor: "#ffffff" }).then(canvas => {
+                list.style.maxHeight = originalMaxHeight; list.classList.add('overflow-y-auto');
+                const link = document.createElement('a'); link.download = `${state.playerName}-Battle-Report.png`; link.href = canvas.toDataURL(); link.click();
+            });
+        }
+
+        ui.input.addEventListener("keypress", (e) => { if (e.key === "Enter") checkAnswer(); });
+    </script>
+</body>
+</html>
